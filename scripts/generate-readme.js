@@ -1,0 +1,119 @@
+#!/usr/bin/env node
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.join(__dirname, '..');
+const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'data.json'), 'utf8'));
+
+const HEADER = `<h1 align="center">Free APIs</h1>
+
+<p align="center"><b>Curated by <a href="https://github.com/priyanshbuilds">priyanshbuilds</a></b></p>
+
+<p align="center">LLM APIs with permanent free tiers for text inference.</p>
+
+<p align="center"><sub>All endpoints are OpenAI SDK-compatible unless noted. Each link points to the provider's API key page.</sub></p>
+
+## About
+
+Welcome to **Free APIs**, a handpicked collection of LLM APIs that offer permanent free tiers for developers. Whether you're building a side project, prototyping, or just experimenting with AI, these tools will help you get started without entering a credit card.
+
+## My Top Picks 🌟
+
+If you're not sure where to start, here are my personal favorites:
+1. **[Google Gemini](#google-gemini-)**: Incredible multi-modal capabilities and a very generous free tier.
+2. **[Groq](#groq-)**: Blazing fast inference speeds, perfect for real-time applications.
+3. **[Mistral AI](#mistral-ai-)**: High-quality open-weight models with a solid experiment plan.`;
+
+function alignTable(header, rows) {
+	const widths = header.map((cell, i) => {
+		const longestRow = rows.reduce((max, row) => Math.max(max, row[i].length), 0);
+		return Math.max(cell.length, longestRow, 3);
+	});
+	const pad = (cell, i) => cell + ' '.repeat(widths[i] - cell.length);
+	const formatRow = cells => `| ${cells.map(pad).join(' | ')} |`;
+	const separator = `| ${widths.map(w => '-'.repeat(w)).join(' | ')} |`;
+	return [formatRow(header), separator, ...rows.map(formatRow)].join('\n');
+}
+
+function formatModelName(name) {
+	return /[/:]/.test(name) ? `\`${name}\`` : name;
+}
+
+function buildTable(models) {
+	const header = ['Model Name', 'Context', 'Max Output', 'Modality', 'Rate Limit'];
+	const rows = models.map(m => [formatModelName(m.name), m.context, m.maxOutput, m.modality, m.rateLimit]);
+	return alignTable(header, rows);
+}
+
+function buildProviderSection(provider) {
+	const desc = provider.footnoteRef != null
+		? `${provider.description} [^${provider.footnoteRef}]`
+		: provider.description;
+	const parts = [
+		`### [${provider.name}](${provider.url}) ${provider.flag}`,
+		'',
+		desc,
+	];
+	if (provider.baseUrl != null) {
+		parts.push('', `Base URL: \`${provider.baseUrl}\``);
+	}
+	parts.push('', buildTable(provider.models));
+	return parts.join('\n');
+}
+
+const providerAPIs = data.providers
+	.filter(p => p.category === 'provider_api')
+	.sort((a, b) => a.name.localeCompare(b.name));
+
+const inferenceProviders = data.providers
+	.filter(p => p.category === 'inference_provider')
+	.sort((a, b) => a.name.localeCompare(b.name));
+
+const glossaryTable = alignTable(
+	['Abbreviation', 'Meaning'],
+	data.glossary.map(g => [`**${g.abbreviation}**`, g.meaning]),
+);
+
+const footnoteLines = data.footnotes
+	.sort((a, b) => a.id - b.id)
+	.map(f => `[^${f.id}]: ${f.text}`)
+	.join('\n');
+
+const parts = [
+	HEADER,
+	'',
+	'## Contents',
+	'',
+	'- [Provider APIs](#provider-apis)',
+	'- [Inference providers](#inference-providers)',
+	'- [Glossary](#glossary)',
+	'',
+	'## Provider APIs',
+	'',
+	'APIs run by the companies that train or fine-tune the models themselves.',
+	'',
+	providerAPIs.map(buildProviderSection).join('\n\n'),
+	'',
+	'## Inference providers',
+	'',
+	'Third-party platforms that host open-weight models from various sources.',
+	'',
+	inferenceProviders.map(buildProviderSection).join('\n\n'),
+	'',
+	'## Glossary',
+	'',
+	glossaryTable,
+	'',
+	'## Contributing',
+	'',
+	'Know a free tier that\'s missing? [Open a PR](contributing.md). Include the provider, endpoint, rate limits (link to their docs), and a few notable models. Trial credits and time-limited promos don\'t count.',
+	'',
+	footnoteLines,
+	'',
+];
+
+const output = parts.join('\n');
+fs.writeFileSync(path.join(ROOT, 'README.md'), output);
+console.log('README.md generated successfully.');
